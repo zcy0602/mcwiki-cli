@@ -1,0 +1,41 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "mcwiki-cli"
+dynamic = ["version"]
+description = "在终端查 Minecraft Wiki（中文/英文）：按章节取纯文本、合成配方、生物掉落、村民交易，可离线，给人和 AI 读"
+readme = "README.md"
+requires-python = ">=3.9"
+license = "MIT"
+license-files = ["LICENSE"]
+keywords = ["minecraft", "wiki", "cli", "mediawiki", "kiwix", "llm", "agent"]
+classifiers = [
+    "Environment :: Console",
+    "Natural Language :: Chinese (Simplified)",
+    "Natural Language :: English",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Topic :: Games/Entertainment",
+    "Topic :: Text Processing :: Markup :: HTML",
+]
+dependencies = ["beautifulsoup4>=4.9"]
+
+[project.optional-dependencies]
+# 离线包（Kiwix .zim）支持
+offline = ["libzim>=3.1"]
+
+[project.urls]
+Homepage = "https://github.com/zcy0602/mcwiki-cli"
+Issues = "https://github.com/zcy0602/mcwiki-cli/issues"
+Changelog = "https://github.com/zcy0602/mcwiki-cli/blob/main/CHANGELOG.md"
+
+[project.scripts]
+mcwiki = "mcwiki.cli:main"
+
+[tool.setuptools.dynamic]
+version = { attr = "mcwiki.__version__" }
+
+[tool.setuptools.packages.find]
+where = ["src"]

@@ -1,0 +1,15 @@
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.venv/
+venv/
+.pytest_cache/
+.DS_Store
+
+# 不能放进仓库的：wiki 内容（CC BY-NC-SA）、Mojang 的名字表、几个 GB 的离线包
+*.zim
+*.lang
+wiki-cache/
+cache/
