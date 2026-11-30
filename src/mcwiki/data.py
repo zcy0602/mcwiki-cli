@@ -14,8 +14,14 @@ from .names import is_cjk
 
 
 # ---------- 名字 ----------
+class _Guess(str):
+    """经中文 wiki 重定向猜出来的英文名（金头盔 → 盔甲 → Armor），不一定是这个物品本身"""
+    redirect_to = ""
+
+
 def to_en(name, names=None):
-    """中文（或英文）物品名 → wiki 用的英文名。返回 (英文名, 说明或 None)"""
+    """中文（或英文）物品名 → wiki 用的英文名。返回 (英文名, 说明或 None)。
+    英文名是经重定向猜的话，返回的是 _Guess（查不到数据时 _check_guess 会报清楚的错）"""
     names = names or default_names()
     name = name.strip()
     if not is_cjk(name):
@@ -28,15 +34,28 @@ def to_en(name, names=None):
         d = net.api("zh", action="query", titles=name, redirects=1, prop="langlinks", lllang="en")
         page = d["query"]["pages"][0]
         if not page.get("missing") and page.get("langlinks"):
-            via = f"（经中文 wiki「{page['title']}」页的语言链接）"
+            en = page["langlinks"][0]["title"]
             if d["query"].get("redirects"):
-                via = f"（「{name}」重定向到「{page['title']}」，用它的英文页名，可能不是这个物品本身）"
-            return page["langlinks"][0]["title"], via
+                guess = _Guess(en)
+                guess.redirect_to = page["title"]
+                return guess, f"（「{name}」重定向到「{page['title']}」，用它的英文页名，可能不是这个物品本身）"
+            return en, f"（经中文 wiki「{page['title']}」页的语言链接）"
     except McwikiError:
         pass
+    raise McwikiError(_unknown(name, names))
+
+
+def _unknown(name, names, why=""):
     close = names.similar(name)
-    hint = "" if names.available() else "；还没有游戏名字表，运行 mcwiki --setup 下载后中文名会更准"
-    raise McwikiError(f"不知道「{name}」的英文名。" + (f"相近的：{'、'.join(close)}" if close else "直接用英文名试试") + hint)
+    hint = "" if names.available() else "\n还没有游戏名字表：运行 mcwiki --setup 下载以后，中文物品名就能直接查。"
+    return (f"不知道「{name}」的英文名{why}。" + (f"相近的：{'、'.join(close)}。" if close else "")
+            + "可以直接写英文物品名（例如 --recipe \"Golden Helmet\"）。" + hint)
+
+
+def _check_guess(name, en, rows, names):
+    """猜出来的英文名查不到数据：多半是猜错了（金头盔 → Armor），报错比说“没有配方”诚实"""
+    if not rows and isinstance(en, _Guess):
+        raise McwikiError(_unknown(name, names, f"（中文 wiki 上它重定向到「{en.redirect_to}」，按 {en} 查不到）"))
 
 
 class _Namer:
@@ -125,6 +144,7 @@ def recipe(lang, name, refresh=False, names=None, notes=None):
     zh = _Namer(lang, names)
     en, via = to_en(name, names)
     rows = bucket(lang, "crafting_recipe", ["page_name", "type", "json"], "output", en, refresh, notes)
+    _check_guess(name, en, rows, names)
     out = [f"合成「{zh(en)}」（{en}）" + (via or "")]
     if not rows:
         out.append(f"  没有合成配方。可能是锻造、烧炼、酿造、交易或只能在世界里找到："
@@ -178,6 +198,7 @@ def drops(lang, name, edition="bedrock", refresh=False, names=None, notes=None):
     zh = _Namer(lang, names)
     en, via = to_en(name, names)
     rows = bucket(lang, "droptable", ["page_name", "json"], "item", en, refresh, notes)
+    _check_guess(name, en, rows, names)
     out = [f"哪些生物会掉「{zh(en)}」（{en}，{'基岩版' if edition == 'bedrock' else 'Java版'}）" + (via or "")]
     if not rows:
         out.append("  掉落表里没有（宝箱战利品不在这张表里，去看结构页面的“战利品”一节）")
@@ -227,6 +248,7 @@ def trades(lang, name, refresh=False, names=None, notes=None):
     fields = ["page_name", "json"]
     sell = bucket(lang, "trade", fields, "given_item", en, refresh, notes)
     buy = bucket(lang, "trade", fields, "wanted_item", en, refresh, notes)
+    _check_guess(name, en, sell + buy, names)
     out = [f"村民/流浪商人交易里的「{zh(en)}」（{en}）" + (via or "")]
     groups = []
     for title, rows in ((f"村民给出「{zh(en)}」（你拿别的去换）", sell), (f"村民收「{zh(en)}」（你拿它去换别的）", buy)):

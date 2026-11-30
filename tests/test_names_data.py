@@ -130,6 +130,36 @@ class DataTest(TempHome):
             data.to_en("完全不认识", self.names)
         self.assertIn("不知道「完全不认识」的英文名", str(cm.exception))
 
+    def test_redirect_guess_without_data_is_an_error(self):
+        os.environ.pop("MCWIKI_NO_NETWORK")
+        names = Names(os.path.join(self.home, "none"))   # 没有名字表
+
+        def api(lang, _post=False, **params):
+            if params.get("action") == "query":
+                return {"query": {"redirects": [{"from": "金头盔", "to": "盔甲"}],
+                                  "pages": [{"title": "盔甲", "langlinks": [{"lang": "en", "title": "Armor"}]}]}}
+            return {"bucket": []}
+        with mock.patch("mcwiki.net.api", side_effect=api):
+            with self.assertRaises(McwikiError) as cm:
+                data.recipe("zh", "金头盔", names=names)
+        msg = str(cm.exception)
+        self.assertIn("重定向到「盔甲」，按 Armor 查不到", msg)
+        self.assertIn("mcwiki --setup", msg)
+
+    def test_direct_page_langlink_trusted(self):
+        os.environ.pop("MCWIKI_NO_NETWORK")
+        names = Names(os.path.join(self.home, "none"))
+        row = {"page_name": "末影箱", "json": json.dumps({"Output": "Ender Chest", "B2": "Eye of Ender"})}
+
+        def api(lang, _post=False, **params):
+            if params.get("action") == "query":
+                return {"query": {"pages": [{"title": "末影箱", "langlinks": [{"lang": "en", "title": "Ender Chest"}]}]}}
+            return {"bucket": [row]}
+        with mock.patch("mcwiki.net.api", side_effect=api):
+            out = data.recipe("zh", "末影箱", names=names)
+        self.assertIn("（经中文 wiki「末影箱」页的语言链接）", out)
+        self.assertIn("Eye of Ender", out)
+
     def test_drops_bedrock_default(self):
         os.environ.pop("MCWIKI_NO_NETWORK")
         j = {"bedrock": {"0": {"quantitytext": "0–1", "dropchance": {"numerator": 1, "denominator": 2}}},
